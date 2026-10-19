@@ -12,6 +12,10 @@ struct DemoApp: App {
 
                 SwiftUIDemo()
                     .tabItem { Label("SwiftUI", systemImage: "swift") }
+
+                WebDemo()
+                    .ignoresSafeArea(edges: .top)
+                    .tabItem { Label("WebView", systemImage: "globe") }
             }
         }
     }

@@ -55,10 +55,10 @@ extension LitraKitView {
             context.coordinator.onTranslate = onTranslate
             view.translator = translator
             view.configuration = configuration
-            if view.textView.text != text || view.textView.font != font {
+            if let textView = view.textView, textView.text != text || textView.font != font {
                 view.clearSelection()
-                view.textView.text = text
-                view.textView.font = font
+                textView.text = text
+                textView.font = font
             }
         }
 

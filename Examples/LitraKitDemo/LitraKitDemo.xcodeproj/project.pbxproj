@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		10B2C16C20FE8907011EDE23 /* DemoApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = F65877C2441BED1EB7BEAAB1 /* DemoApp.swift */; };
+		1F7AC2EA59D69B60B9C0490B /* WebDemo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9ECF4FA954BD0C20F6C0E7F8 /* WebDemo.swift */; };
 		41A45B71B6C813943A539667 /* SwiftUIDemo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FF8C90B6FB11FCCF5CC5599 /* SwiftUIDemo.swift */; };
 		D7623E30F51CA09AC6583A0C /* UIKitDemo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 048A804C8BBDB8DE9F959D08 /* UIKitDemo.swift */; };
 		D96889A79527C5CC8BD3B5F7 /* LitraKit in Frameworks */ = {isa = PBXBuildFile; productRef = 03BAF05C38892A1C17929ABD /* LitraKit */; };
@@ -18,6 +19,7 @@
 		187EC98EB67A6D1B28586A00 /* LitraKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = LitraKit; path = ../..; sourceTree = SOURCE_ROOT; };
 		5FF8C90B6FB11FCCF5CC5599 /* SwiftUIDemo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwiftUIDemo.swift; sourceTree = "<group>"; };
 		86827523B91FC7865A5E31F5 /* LitraKitDemo.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = LitraKitDemo.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		9ECF4FA954BD0C20F6C0E7F8 /* WebDemo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebDemo.swift; sourceTree = "<group>"; };
 		F65877C2441BED1EB7BEAAB1 /* DemoApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoApp.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -55,6 +57,7 @@
 				F65877C2441BED1EB7BEAAB1 /* DemoApp.swift */,
 				5FF8C90B6FB11FCCF5CC5599 /* SwiftUIDemo.swift */,
 				048A804C8BBDB8DE9F959D08 /* UIKitDemo.swift */,
+				9ECF4FA954BD0C20F6C0E7F8 /* WebDemo.swift */,
 			);
 			path = LitraKitDemo;
 			sourceTree = "<group>";
@@ -131,6 +134,7 @@
 				10B2C16C20FE8907011EDE23 /* DemoApp.swift in Sources */,
 				41A45B71B6C813943A539667 /* SwiftUIDemo.swift in Sources */,
 				D7623E30F51CA09AC6583A0C /* UIKitDemo.swift in Sources */,
+				1F7AC2EA59D69B60B9C0490B /* WebDemo.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -5,22 +5,30 @@
 
 import SwiftUI
 import UIKit
+import WebKit
 
-/// Wraps your `UITextView` and adds word lookup on long press.
+/// Adds word lookup on long press to your `UITextView` or web content.
 ///
 /// Press and hold → a loupe shows the text under your finger. Release on a word → the
 /// word is underlined, your `translator` is asked for a translation, and the result is
-/// shown in a strip at the top: the translated sentence with the word centered. LitraKit doesn't lay out, paginate or style the text —
-/// that stays with your text view.
+/// shown in a strip at the top: the translated sentence with the word centered.
+/// LitraKit doesn't lay out, paginate or style the text — that stays with your view.
 ///
 /// ```swift
-/// let litra = LitraKitView(textView: myTextView)
+/// let litra = LitraKitView(textView: myTextView)   // or LitraKitView(webContent: webView)
 /// litra.translator = MyTranslator()
 /// litra.delegate = self
 /// ```
 public final class LitraKitView: UIView {
-    /// The wrapped text view. Configure its text, fonts and insets as usual.
-    public let textView: UITextView
+    /// JavaScript web content needs at document start. Added automatically for a
+    /// `WKWebView`; inject it yourself for other web readers (see `LitraWebContent`).
+    public static var webUserScript: String { WebScript.source }
+
+    /// The wrapped text view, when created with `init(textView:)`.
+    public let textView: UITextView?
+
+    /// The wrapped web content, when created with `init(webContent:)`.
+    public let webContent: LitraWebContent?
 
     /// Asked for a translation each time a word is selected. Held strongly.
     public var translator: LitraTranslating?
@@ -31,8 +39,11 @@ public final class LitraKitView: UIView {
         didSet { applyConfiguration() }
     }
 
-    /// The currently underlined word, if any.
+    /// The most recently selected word, if any.
     public private(set) var selectedWord: String?
+
+    /// Whether the translation strip is on screen.
+    public var isShowingTranslation: Bool { strip.state != nil }
 
     private let strip = StripModel()
     private lazy var stripHost = UIHostingController(rootView: SentenceTranslationStripHost(model: strip))
@@ -43,12 +54,32 @@ public final class LitraKitView: UIView {
     private lazy var longPress = UILongPressGestureRecognizer(target: self, action: #selector(handleLongPress(_:)))
     private lazy var tap = UITapGestureRecognizer(target: self, action: #selector(handleTap))
     private var selectedRange: NSRange?
+    private var holdTimer: DispatchWorkItem?
+    private var heldTooLong = false
 
+    /// Wraps a `UITextView`. A tap on the text hides the strip.
     public init(textView: UITextView, configuration: LitraKitConfiguration = LitraKitConfiguration()) {
         self.textView = textView
+        self.webContent = nil
         self.configuration = configuration
         super.init(frame: .zero)
-        setUp()
+        setUp(contentView: textView)
+    }
+
+    /// Wraps web content. Taps stay with your app (page turns, menus); call
+    /// `dismissTranslation()` when a tap should hide the strip.
+    public init(webContent: LitraWebContent, configuration: LitraKitConfiguration = LitraKitConfiguration()) {
+        self.textView = nil
+        self.webContent = webContent
+        self.configuration = configuration
+        super.init(frame: .zero)
+        setUp(contentView: webContent.hostView)
+        if let webView = webContent as? WKWebView {
+            webView.configuration.userContentController.addUserScript(
+                WKUserScript(source: WebScript.source, injectionTime: .atDocumentStart, forMainFrameOnly: false)
+            )
+            webView.evaluateJavaScript(WebScript.source)
+        }
     }
 
     @available(*, unavailable)
@@ -58,23 +89,42 @@ public final class LitraKitView: UIView {
 
     // MARK: - Public
 
-    /// Removes the underline, hides the strip and cancels a pending translation.
-    public func clearSelection() {
+    /// Hides the strip and cancels a pending translation. Underlines stay.
+    public func dismissTranslation() {
         requests.cancel()
+        setStripState(nil)
+    }
+
+    /// Shows your own text in the strip (for example, the result of an app action).
+    /// It stays until `dismissTranslation()` or the next lookup.
+    public func showMessage(_ text: String) {
+        requests.cancel()
+        setStripState(.loaded(word: text, translation: text, sentenceTranslation: nil, translatedWord: nil))
+    }
+
+    /// Removes the underlines, hides the strip and cancels a pending translation.
+    public func clearSelection() {
+        dismissTranslation()
         selectedWord = nil
         selectedRange = nil
         refreshUnderline()
-        setStripState(nil)
+        if let webContent {
+            Task { _ = try? await webContent.runJavaScript("window.__litraKit && window.__litraKit.clearUnderlines()") }
+        }
     }
 
     // MARK: - Setup
 
-    private func setUp() {
-        textView.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(textView)
-        textView.layer.addSublayer(underline)
+    private var contentView: UIView { textView ?? webContent!.hostView }
 
-        // Covers the text behind the strip, from the very top (behind the status bar)
+    private func setUp(contentView: UIView) {
+        contentView.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(contentView)
+        if let textView {
+            textView.layer.addSublayer(underline)
+        }
+
+        // Covers the content behind the strip, from the very top (behind the status bar)
         // down to the strip, so scrolled text never shows through.
         stripBackground.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stripBackground)
@@ -88,10 +138,10 @@ public final class LitraKitView: UIView {
         addSubview(loupe)
 
         NSLayoutConstraint.activate([
-            textView.topAnchor.constraint(equalTo: topAnchor),
-            textView.bottomAnchor.constraint(equalTo: bottomAnchor),
-            textView.leadingAnchor.constraint(equalTo: leadingAnchor),
-            textView.trailingAnchor.constraint(equalTo: trailingAnchor),
+            contentView.topAnchor.constraint(equalTo: topAnchor),
+            contentView.bottomAnchor.constraint(equalTo: bottomAnchor),
+            contentView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            contentView.trailingAnchor.constraint(equalTo: trailingAnchor),
             stripView.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor),
             stripView.leadingAnchor.constraint(equalTo: leadingAnchor),
             stripView.trailingAnchor.constraint(equalTo: trailingAnchor),
@@ -106,19 +156,14 @@ public final class LitraKitView: UIView {
         ])
 
         longPress.delegate = self
-        textView.addGestureRecognizer(longPress)
-        // The text view's own long presses (selection, loupe) and scrolling wait until
-        // ours fails, so a held finger always means "look up", never "select" or "scroll".
-        for recognizer in textView.gestureRecognizers ?? [] where recognizer !== longPress {
-            if recognizer is UILongPressGestureRecognizer || recognizer === textView.panGestureRecognizer {
-                recognizer.require(toFail: longPress)
-            }
-        }
+        contentView.addGestureRecognizer(longPress)
 
-        // Like Litra's reader: a tap anywhere dismisses the strip.
-        tap.cancelsTouchesInView = false
-        tap.require(toFail: longPress)
-        textView.addGestureRecognizer(tap)
+        if let textView {
+            // Like Litra's reader: a tap anywhere dismisses the strip.
+            tap.cancelsTouchesInView = false
+            tap.require(toFail: longPress)
+            textView.addGestureRecognizer(tap)
+        }
 
         applyConfiguration()
     }
@@ -128,13 +173,16 @@ public final class LitraKitView: UIView {
         strip.accent = Color(configuration.underlineColor)
         loupe.bounds = CGRect(origin: .zero, size: configuration.loupeSize)
         refreshUnderline()
+        setNeedsLayout()
     }
 
     public override func layoutSubviews() {
         super.layoutSubviews()
         // Line breaks may move after a size change; redraw under the same characters.
         refreshUnderline()
-        stripBackground.color = textView.backgroundColor ?? .systemBackground
+        stripBackground.color = configuration.stripBackgroundColor
+            ?? textView?.backgroundColor
+            ?? .systemBackground
     }
 
     public override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
@@ -153,6 +201,7 @@ public final class LitraKitView: UIView {
     }
 
     private func refreshUnderline() {
+        guard let textView else { return }
         underline.update(
             range: selectedRange,
             in: textView,
@@ -164,52 +213,81 @@ public final class LitraKitView: UIView {
     // MARK: - Gesture
 
     @objc private func handleLongPress(_ gesture: UILongPressGestureRecognizer) {
-        let pointInText = gesture.location(in: textView)
+        let point = gesture.location(in: contentView)
 
         switch gesture.state {
         case .began:
+            heldTooLong = false
+            scheduleHoldLimit()
+            if webContent != nil {
+                // Idempotent; covers documents the host forgot to inject the script into.
+                runWeb(WebScript.source)
+            }
             if configuration.showsLoupe {
-                loupe.begin(snapshot: snapshotVisibleText(), magnification: configuration.loupeMagnification)
-                moveLoupe(to: pointInText)
+                loupe.begin(snapshot: snapshotContent(), magnification: configuration.loupeMagnification)
+                moveLoupe(to: point)
             }
         case .changed:
-            if configuration.showsLoupe { moveLoupe(to: pointInText) }
+            if configuration.showsLoupe, !heldTooLong { moveLoupe(to: point) }
         case .ended:
+            cancelHoldLimit()
             loupe.end()
-            if let found = locateWord(at: pointInText) {
-                select(found)
-            }
+            guard !heldTooLong else { return }
+            lookUpWord(at: point)
         default:
+            cancelHoldLimit()
             loupe.end()
         }
     }
 
-    /// One image of what the text view shows right now; the loupe pans across it.
-    private func snapshotVisibleText() -> UIImage {
-        let size = textView.bounds.size
+    private func scheduleHoldLimit() {
+        cancelHoldLimit()
+        guard let maximum = configuration.maximumPressDuration else { return }
+        // The gesture begins after `minimumPressDuration`; the limit counts from touch-down.
+        let delay = max(0, maximum - configuration.minimumPressDuration)
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.heldTooLong = true
+            self.loupe.end()
+            let point = self.longPress.location(in: self)
+            self.delegate?.litraKit(self, didHoldBeyondMaximumAt: point)
+        }
+        holdTimer = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
+    private func cancelHoldLimit() {
+        holdTimer?.cancel()
+        holdTimer = nil
+    }
+
+    /// One image of what the content shows right now; the loupe pans across it.
+    private func snapshotContent() -> UIImage {
+        let size = contentView.bounds.size
         return UIGraphicsImageRenderer(size: size).image { _ in
-            textView.drawHierarchy(in: CGRect(origin: .zero, size: size), afterScreenUpdates: false)
+            contentView.drawHierarchy(in: CGRect(origin: .zero, size: size), afterScreenUpdates: false)
         }
     }
 
-    private func moveLoupe(to pointInText: CGPoint) {
+    private func moveLoupe(to point: CGPoint) {
         // Like the system loupe: follow the finger horizontally, but keep the line under
         // the finger vertically centered so the text never sits at the bubble's edge.
-        var focusY = pointInText.y
-        if let position = textView.closestPosition(to: pointInText) {
+        // (Text views only — web line geometry isn't available synchronously.)
+        var focusY = point.y
+        if let textView, let position = textView.closestPosition(to: point) {
             let caret = textView.caretRect(for: position)
-            if caret.height > 0, abs(caret.midY - pointInText.y) < caret.height * 1.5 {
+            if caret.height > 0, abs(caret.midY - point.y) < caret.height * 1.5 {
                 focusY = caret.midY
             }
         }
-        // Snapshot coordinates = visible part of the text view.
+        // Snapshot coordinates = visible part of the content view.
         let pointInSnapshot = CGPoint(
-            x: pointInText.x - textView.bounds.minX,
-            y: focusY - textView.bounds.minY
+            x: point.x - contentView.bounds.minX,
+            y: focusY - contentView.bounds.minY
         )
         loupe.focus(on: pointInSnapshot)
 
-        let finger = textView.convert(pointInText, to: self)
+        let finger = contentView.convert(point, to: self)
         let size = configuration.loupeSize
         var center = CGPoint(x: finger.x, y: finger.y - configuration.loupeVerticalOffset - size.height / 2)
         center.x = min(max(center.x, size.width / 2 + 4), bounds.width - size.width / 2 - 4)
@@ -220,16 +298,34 @@ public final class LitraKitView: UIView {
         loupe.center = center
     }
 
+    /// Text views only. Web content: taps belong to the host.
+    @objc private func handleTap() {
+        guard strip.state != nil else { return }
+        dismissTranslation()
+    }
+
     // MARK: - Word lookup
 
-    private func locateWord(at point: CGPoint) -> LocatedWord? {
-        guard let text = textView.text, !text.isEmpty,
+    private func lookUpWord(at point: CGPoint) {
+        if textView != nil {
+            if let found = locateWordInText(at: point) {
+                selectedRange = found.wordRange
+                refreshUnderline()
+                select(word: found.word, sentence: found.sentence)
+            }
+        } else {
+            lookUpWordInWeb()
+        }
+    }
+
+    private func locateWordInText(at point: CGPoint) -> LocatedWord? {
+        guard let textView, let text = textView.text, !text.isEmpty,
               let position = textView.closestPosition(to: point) else { return nil }
         let offset = textView.offset(from: textView.beginningOfDocument, to: position)
 
         // `closestPosition` lands between characters; try the character on each side.
         for index in [offset, offset - 1] {
-            if let found = WordLocator.word(at: index, in: text), isPoint(point, inside: found.wordRange) {
+            if let found = WordLocator.word(at: index, in: text), isPoint(point, inside: found.wordRange, of: textView) {
                 return found
             }
         }
@@ -237,7 +333,7 @@ public final class LitraKitView: UIView {
     }
 
     /// Guards against picking the nearest word when the finger is on empty space.
-    private func isPoint(_ point: CGPoint, inside range: NSRange) -> Bool {
+    private func isPoint(_ point: CGPoint, inside range: NSRange, of textView: UITextView) -> Bool {
         guard let start = textView.position(from: textView.beginningOfDocument, offset: range.location),
               let end = textView.position(from: start, offset: range.length),
               let textRange = textView.textRange(from: start, to: end) else { return false }
@@ -246,43 +342,49 @@ public final class LitraKitView: UIView {
         }
     }
 
-    /// Same as Litra's reader: a tap hides the strip and cancels the pending request.
-    /// The underline stays.
-    @objc private func handleTap() {
-        guard strip.state != nil else { return }
-        requests.cancel()
-        setStripState(nil)
+    private func lookUpWordInWeb() {
+        guard let webContent else { return }
+        let color = WebLookup.cssColor(configuration.underlineColor.resolvedColor(with: traitCollection))
+        Task { [weak self] in
+            let result = try? await webContent.runJavaScript(
+                "window.__litraKit ? window.__litraKit.lookup('\(color)') : null"
+            )
+            guard let self, let found = WebLookup.parse(result) else { return }
+            self.select(word: found.word, sentence: found.sentence)
+        }
     }
 
-    private func select(_ found: LocatedWord) {
-        selectedWord = found.word
-        selectedRange = found.wordRange
-        refreshUnderline()
+    private func runWeb(_ script: String) {
+        guard let webContent else { return }
+        Task { _ = try? await webContent.runJavaScript(script) }
+    }
+
+    private func select(word: String, sentence: String) {
+        selectedWord = word
         UISelectionFeedbackGenerator().selectionChanged()
 
-        delegate?.litraKit(self, didSelect: found.word, in: found.sentence)
+        delegate?.litraKit(self, didSelect: word, in: sentence)
 
         guard let translator else {
-            requests.cancel()
-            setStripState(nil)
+            dismissTranslation()
             return
         }
 
-        setStripState(.loading(word: found.word))
-        requests.request(word: found.word, sentence: found.sentence, translator: translator) { [weak self] outcome in
+        setStripState(.loading(word: word))
+        requests.request(word: word, sentence: sentence, translator: translator) { [weak self] outcome in
             guard let self else { return }
             switch outcome {
             case .success(let translation):
                 self.setStripState(.loaded(
-                    word: found.word,
+                    word: word,
                     translation: translation.translation,
                     sentenceTranslation: translation.sentenceTranslation,
                     translatedWord: translation.translatedWord
                 ))
-                self.delegate?.litraKit(self, didTranslate: found.word, in: found.sentence, translation: translation)
+                self.delegate?.litraKit(self, didTranslate: word, in: sentence, translation: translation)
             case .failure(let error):
-                self.setStripState(.error(word: found.word, message: error.localizedDescription))
-                self.delegate?.litraKit(self, didFailToTranslate: found.word, error: error)
+                self.setStripState(.error(word: word, message: error.localizedDescription))
+                self.delegate?.litraKit(self, didFailToTranslate: word, error: error)
             }
         }
     }
@@ -291,10 +393,26 @@ public final class LitraKitView: UIView {
 // MARK: - UIGestureRecognizerDelegate
 
 extension LitraKitView: UIGestureRecognizerDelegate {
+    /// Web content: WebKit's own recognizers stay "possible" while a finger rests, and an
+    /// exclusive press would wait for them until touch-up — no loupe, no hold limit. Run
+    /// alongside them, as Litra's reader does. Text views don't need it.
     public func gestureRecognizer(
         _ gestureRecognizer: UIGestureRecognizer,
         shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
     ) -> Bool {
-        false
+        webContent != nil
+    }
+
+    /// Scrolling/paging and the content's own long presses (selection, system loupe) wait
+    /// until our press fails, so a held finger means "look up", never "turn the page".
+    /// Asked dynamically, so it also covers web views a reader creates later.
+    public func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldBeRequiredToFailBy other: UIGestureRecognizer
+    ) -> Bool {
+        guard gestureRecognizer === longPress,
+              other is UIPanGestureRecognizer || other is UILongPressGestureRecognizer,
+              let otherView = other.view, otherView.isDescendant(of: contentView) else { return false }
+        return true
     }
 }

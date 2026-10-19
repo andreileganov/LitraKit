@@ -16,6 +16,16 @@ public struct LitraKitConfiguration {
     /// How long the finger must rest before the loupe appears.
     public var minimumPressDuration: TimeInterval = 0.35
 
+    /// Hold longer than this (from touch-down) and LitraKit steps aside: the loupe hides,
+    /// no word is selected on release, and the delegate gets
+    /// `litraKit(_:didHoldBeyondMaximumAt:)` so the app can run its own long-hold action
+    /// (for example, native text selection). `nil` — no limit.
+    public var maximumPressDuration: TimeInterval?
+
+    /// Backdrop behind the translation strip. `nil` — the text view's background, or
+    /// `.systemBackground` for web content.
+    public var stripBackgroundColor: UIColor?
+
     /// Turn the loupe off entirely.
     public var showsLoupe: Bool = true
     /// How much the loupe enlarges the text under the finger.

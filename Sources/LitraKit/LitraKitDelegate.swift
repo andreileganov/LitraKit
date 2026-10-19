@@ -20,9 +20,14 @@ public protocol LitraKitDelegate: AnyObject {
 
     /// The translator threw for the currently selected word.
     func litraKit(_ view: LitraKitView, didFailToTranslate word: String, error: Error)
+
+    /// The finger stayed down past `configuration.maximumPressDuration`. LitraKit has
+    /// hidden the loupe and won't select a word for this press. `point` is in `view`.
+    func litraKit(_ view: LitraKitView, didHoldBeyondMaximumAt point: CGPoint)
 }
 
 public extension LitraKitDelegate {
+    func litraKit(_ view: LitraKitView, didHoldBeyondMaximumAt point: CGPoint) {}
     func litraKit(_ view: LitraKitView, didSelect word: String, in sentence: String) {}
     func litraKit(_ view: LitraKitView, didTranslate word: String, in sentence: String, translation: LitraTranslation) {}
     func litraKit(_ view: LitraKitView, didFailToTranslate word: String, error: Error) {}
