@@ -102,7 +102,8 @@ func litraKit(_ view: LitraKitView, didHoldBeyondMaximumAt point: CGPoint) {
 }
 ```
 
-Use `showMessage(_:)` to report its result in the same strip.
+Use `showProgress()` and `showMessage(_:)` to report its progress and result in the same
+strip, and `isLookupEnabled = false` while your own selection is on screen.
 
 ### SwiftUI
 

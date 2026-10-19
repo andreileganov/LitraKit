@@ -7,11 +7,14 @@ import UIKit
 
 /// Appearance and timing. Defaults follow the system look and adapt to dark mode.
 public struct LitraKitConfiguration {
-    /// Color of the line under the selected word in the text and under the translated
-    /// word in the translation strip.
+    /// Color of the line under the selected word in the text (and in the strip, unless
+    /// `stripHighlightColor` is set).
     public var underlineColor: UIColor = .tintColor
     /// Thickness of the underline in the text, in points.
     public var underlineThickness: CGFloat = 2
+
+    /// Underline of the translated word inside the strip. `nil` — `underlineColor`.
+    public var stripHighlightColor: UIColor?
 
     /// How long the finger must rest before the loupe appears.
     public var minimumPressDuration: TimeInterval = 0.35

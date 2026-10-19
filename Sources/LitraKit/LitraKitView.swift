@@ -45,6 +45,12 @@ public final class LitraKitView: UIView {
     /// Whether the translation strip is on screen.
     public var isShowingTranslation: Bool { strip.state != nil }
 
+    /// Turn word lookup off and on, for example while your own text selection is active.
+    public var isLookupEnabled: Bool {
+        get { longPress.isEnabled }
+        set { longPress.isEnabled = newValue }
+    }
+
     private let strip = StripModel()
     private lazy var stripHost = UIHostingController(rootView: SentenceTranslationStripHost(model: strip))
     private let stripBackground = StripBackgroundView()
@@ -100,6 +106,12 @@ public final class LitraKitView: UIView {
     public func showMessage(_ text: String) {
         requests.cancel()
         setStripState(.loaded(word: text, translation: text, sentenceTranslation: nil, translatedWord: nil))
+    }
+
+    /// Shows the loading spinner in the strip, for a long-running app action.
+    public func showProgress() {
+        requests.cancel()
+        setStripState(.loading(word: ""))
     }
 
     /// Removes the underlines, hides the strip and cancels a pending translation.
@@ -170,7 +182,7 @@ public final class LitraKitView: UIView {
 
     private func applyConfiguration() {
         longPress.minimumPressDuration = configuration.minimumPressDuration
-        strip.accent = Color(configuration.underlineColor)
+        strip.accent = Color(configuration.stripHighlightColor ?? configuration.underlineColor)
         loupe.bounds = CGRect(origin: .zero, size: configuration.loupeSize)
         refreshUnderline()
         setNeedsLayout()
